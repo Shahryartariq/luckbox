@@ -118,7 +118,7 @@ The public address used for canonical URLs, the sitemap and social images comes 
 
 ## Author
 
-**Muhammad Shehryar Tariq**, full stack developer. [Portfolio](https://shehryartariq.vercel.app), [GitHub](https://github.com/Shahryartariq).
+**Muhammad Shehryar Tariq**, full stack developer. [Portfolio](https://shehryartariq.me), [GitHub](https://github.com/Shahryartariq).
 
 ## License
 
