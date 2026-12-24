@@ -46,14 +46,15 @@
   border-radius: 10px;
   background: var(--surface-2);
   cursor: pointer;
+  touch-action: manipulation;
   transition: background-color 120ms ease;
 }
 
-.ttt-cell:hover:not(:disabled) {
+.ttt-cell:hover:not([aria-disabled="true"]) {
   background: color-mix(in srgb, var(--accent) 45%, var(--surface-2));
 }
 
-.ttt-cell:disabled {
+.ttt-cell[aria-disabled="true"] {
   cursor: default;
 }
 
