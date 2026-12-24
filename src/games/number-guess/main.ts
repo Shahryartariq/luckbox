@@ -1,21 +1,20 @@
 import "./style.css";
-import { $, makeAbandonGuard, shortcuts } from "../../shared/dom";
+import { $, makeAbandonGuard, makeChoices, shortcuts } from "../../shared/dom";
 import { load, loadRaw, remove, save } from "../../shared/storage";
 import { announce, initGamePage, initReset, renderStats } from "../../shared/shell";
 import { play } from "../../shared/sound";
-import { LEVELS, type Level, NumberGuess, parseGuess, perfectTries, restoreGame, saveGame } from "./logic";
+import { LEVELS, type Level, NumberGuess, isLevel, parseGuess, perfectTries, restoreGame, saveGame } from "./logic";
 
 initGamePage("number-guess");
 
 const DEFAULT_STATS = { wins: 0, losses: 0, bestEasy: 0, bestNormal: 0, bestHard: 0, level: "normal" };
 let stats = load("number-guess", DEFAULT_STATS);
-const startLevel: Level = stats.level in LEVELS ? (stats.level as Level) : "normal";
+const startLevel: Level = isLevel(stats.level) ? stats.level : "normal";
 
 const form = $<HTMLFormElement>("guess-form");
 const input = $<HTMLInputElement>("guess-input");
 const error = $("input-error");
 const history = $("history");
-const levels = $("levels");
 const windowEl = $("ng-window");
 const guessBtn = $<HTMLButtonElement>("guess-btn");
 
@@ -24,8 +23,17 @@ let game = new NumberGuess(startLevel);
 const bestKey = (level: Level): "bestEasy" | "bestNormal" | "bestHard" =>
   level === "easy" ? "bestEasy" : level === "normal" ? "bestNormal" : "bestHard";
 
+const tries = (n: number): string => `${n} ${n === 1 ? "try" : "tries"}`;
+
+/** Shows what's wrong with the guess, or clears the message. */
+function showError(problem: string | null): void {
+  error.textContent = problem ?? "";
+  if (problem) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+}
+
 function showStats(): void {
-  const best = (n: number): string => (n ? `${n} tries` : "None yet");
+  const best = (n: number): string => (n ? tries(n) : "None yet");
   renderStats([
     { label: "Wins", value: stats.wins },
     { label: "Losses", value: stats.losses },
@@ -35,20 +43,14 @@ function showStats(): void {
   ]);
 }
 
-function renderLevels(): void {
-  levels.replaceChildren(
-    ...(Object.keys(LEVELS) as Level[]).map((level) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = `${LEVELS[level].label}: 1 to ${LEVELS[level].max}`;
-      b.setAttribute("aria-pressed", String(level === game.level));
-      b.addEventListener("click", () => {
-        if (level !== game.level) guard(`level-${level}`, giveUpMessage(`switch to ${LEVELS[level].label.toLowerCase()}`), () => giveUpAnd(() => start(level)));
-      });
-      return b;
-    }),
-  );
-}
+const updateLevels = makeChoices(
+  $("levels"),
+  Object.keys(LEVELS) as Level[],
+  (b, level) => (b.textContent = `${LEVELS[level].label}: 1 to ${LEVELS[level].max}`),
+  (level) => {
+    if (level !== game.level) guard(`level-${level}`, giveUpMessage(`switch to ${LEVELS[level].label.toLowerCase()}`), () => giveUpAnd(() => start(level)));
+  },
+);
 
 function render(): void {
   const { low, high, max } = game;
@@ -91,9 +93,9 @@ function start(level: Level): void {
   stats.level = level;
   save("number-guess", stats);
   history.replaceChildren();
-  error.textContent = "";
+  showError(null);
   input.value = "";
-  renderLevels();
+  updateLevels(level);
   render();
   announce(`I picked a number from 1 to ${game.max}. You have ${game.tries} tries. A perfect player needs at most ${perfectTries(game.max)}.`);
   input.focus({ preventScroll: true });
@@ -103,13 +105,8 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = parseGuess(input.value);
   const problem = game.validate(value);
-  if (problem) {
-    error.textContent = problem;
-    input.setAttribute("aria-invalid", "true");
-    return;
-  }
-  error.textContent = "";
-  input.removeAttribute("aria-invalid");
+  showError(problem);
+  if (problem) return;
   const result = game.guess(value);
 
   addHistory(value, result);
@@ -119,7 +116,7 @@ form.addEventListener("submit", (event) => {
     stats.wins++;
     const key = bestKey(game.level);
     if (!stats[key] || used < stats[key]) stats[key] = used;
-    announce(`Got it! ${value} in ${used} ${used === 1 ? "try" : "tries"}.`, "win");
+    announce(`Got it! ${value} in ${tries(used)}.`, "win");
     play("win");
   } else if (game.status === "lost") {
     stats.losses++;
@@ -161,9 +158,9 @@ const resumed = restoreGame(loadRaw("number-guess-game"));
 if (resumed && resumed.status === "playing") {
   game = resumed;
   resumed.guesses.forEach((g) => addHistory(g.value, g.result));
-  renderLevels();
+  updateLevels(game.level);
   render();
-  announce(`Welcome back. ${game.triesLeft} tries left, and it's between ${game.low} and ${game.high}.`);
+  announce(`Welcome back. ${tries(game.triesLeft)} left, and it's between ${game.low} and ${game.high}.`);
 } else {
   start(startLevel);
 }

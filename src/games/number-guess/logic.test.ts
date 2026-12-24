@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seededRng } from "../../shared/rng";
-import { LEVELS, NumberGuess, parseGuess, perfectTries, restoreGame, saveGame } from "./logic";
+import { LEVELS, NumberGuess, isLevel, parseGuess, perfectTries, restoreGame, saveGame } from "./logic";
 
 describe("NumberGuess", () => {
   it("can pick every number in range, including the top one", () => {
@@ -75,5 +75,13 @@ describe("saving and input", () => {
     expect(parseGuess("10.0")).toBeNaN();
     expect(parseGuess("-3")).toBeNaN();
     expect(parseGuess("")).toBeNaN();
+  });
+});
+
+describe("levels", () => {
+  it("only knows real levels", () => {
+    expect(isLevel("normal")).toBe(true);
+    for (const x of ["toString", "constructor", "", null, 3]) expect(isLevel(x)).toBe(false);
+    expect(restoreGame({ level: "toString", answer: 5, guesses: [] })).toBeNull();
   });
 });
