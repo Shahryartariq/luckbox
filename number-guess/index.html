@@ -50,7 +50,7 @@
       <form id="guess-form" class="ng-form" novalidate>
         <label class="field-label" for="guess-input">Your guess (<span id="range-text">1 to 100</span>)</label>
         <div class="ng-row">
-          <input id="guess-input" class="ng-input" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" required>
+          <input id="guess-input" class="ng-input" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" required aria-describedby="input-error">
           <button id="guess-btn" class="btn btn--primary" type="submit">Guess</button>
         </div>
         <p id="input-error" class="ng-error" aria-live="polite"></p>
@@ -80,6 +80,7 @@
           <li>A perfect player always halves the range. Can you match that?</li>
         </ul>
         <p class="keys">Keyboard: Type a number and press Enter. N for a new number.</p>
+        <button id="shortcuts-toggle" class="link-btn" type="button">Turn letter and number shortcuts off</button>
       </section>
       <nav class="more" aria-labelledby="more-title">
         <h2 id="more-title">More games</h2>

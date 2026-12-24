@@ -48,10 +48,18 @@ const lines: Record<string, () => string | null> = {
   },
 };
 
-document.querySelectorAll<HTMLElement>("[data-stat]").forEach((el) => {
-  const line = lines[el.dataset.stat ?? ""]?.();
-  if (line) {
-    el.textContent = line;
-    el.dataset.played = "true";
-  }
+function showRecords(): void {
+  document.querySelectorAll<HTMLElement>("[data-stat]").forEach((el) => {
+    const line = lines[el.dataset.stat ?? ""]?.();
+    el.textContent = line ?? "Not played yet";
+    if (line) el.dataset.played = "true";
+    else delete el.dataset.played;
+  });
+}
+
+showRecords();
+// Keep the records right after going back to this page, or playing in another tab.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) showRecords();
 });
+window.addEventListener("storage", showRecords);

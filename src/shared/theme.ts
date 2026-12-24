@@ -63,6 +63,10 @@ export function startTheme(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === KEY || event.key === null) apply(getThemeChoice());
   });
+  // Going back can show this page exactly as it was left, before a change made on another page.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) apply(getThemeChoice());
+  });
 }
 
 /** Wires the Auto / Light / Dark switch in the topbar. */
