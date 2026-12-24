@@ -39,8 +39,15 @@ function send(res, status, file, path) {
 }
 
 createServer((req, res) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
-  const path = decodeURIComponent(url.pathname);
+  let url, path;
+  try {
+    url = new URL(req.url ?? "/", "http://localhost");
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    // An address like /%zz can't be decoded. Answer it instead of stopping the server.
+    res.writeHead(400).end();
+    return;
+  }
   const safe = normalize(path).replace(/^(\.\.[/\\])+/, "");
   let file = join(root, safe);
   if (!file.startsWith(root)) {
