@@ -1,9 +1,9 @@
 import "./style.css";
 import { $, pulse, shortcuts, wait } from "../../shared/dom";
-import { load, remove, save } from "../../shared/storage";
+import { load, loadRaw, remove, save } from "../../shared/storage";
 import { announce, initGamePage, initReset, renderStats } from "../../shared/shell";
 import { play } from "../../shared/sound";
-import { type Match, type Move, matchWinner, newMatch, playRound, randomMove } from "./logic";
+import { type Match, type Move, type Round, judge, matchWinner, newMatch, playRound, randomMove, restoreMatch } from "./logic";
 
 initGamePage("rock-paper-scissors");
 
@@ -33,20 +33,34 @@ function showStats(): void {
   ]);
 }
 
+/** Not `disabled`: that would drop keyboard focus from the move you just played. */
 function setMovesEnabled(on: boolean): void {
-  moveButtons.forEach((b) => (b.disabled = !on));
+  moveButtons.forEach((b) => b.setAttribute("aria-disabled", String(!on)));
+}
+
+function showMatch(): void {
+  youScore.textContent = String(match.you);
+  cpuScore.textContent = String(match.cpu);
+  log.replaceChildren(...match.log.map(logItem));
+}
+
+function logItem([you, cpu]: Round): HTMLElement {
+  const result = judge(you, cpu);
+  const item = document.createElement("li");
+  item.dataset.result = result;
+  item.textContent = `${ICON[you]} vs ${ICON[cpu]}`;
+  item.title = result === "win" ? "Round won" : result === "lose" ? "Round lost" : "Draw";
+  return item;
 }
 
 function reset(): void {
   match = newMatch();
   remove("rock-paper-scissors-match");
-  youScore.textContent = "0";
-  cpuScore.textContent = "0";
+  showMatch();
   youHand.textContent = cpuHand.textContent = "✊";
   youHand.setAttribute("aria-label", "Waiting for your move");
   cpuHand.setAttribute("aria-label", "Waiting");
   youHand.dataset.result = cpuHand.dataset.result = "";
-  log.replaceChildren();
   again.hidden = true;
   setMovesEnabled(true);
   announce("First to 3 wins. Make your move.");
@@ -77,14 +91,7 @@ async function choose(move: Move): Promise<void> {
   cpuHand.setAttribute("aria-label", `Computer played ${NAME[cpu]}`);
   youHand.dataset.result = result === "win" ? "win" : result === "lose" ? "lose" : "draw";
   cpuHand.dataset.result = result === "win" ? "lose" : result === "lose" ? "win" : "draw";
-  youScore.textContent = String(match.you);
-  cpuScore.textContent = String(match.cpu);
-
-  const item = document.createElement("li");
-  item.dataset.result = result;
-  item.textContent = `${ICON[move]} vs ${ICON[cpu]}`;
-  item.title = result === "win" ? "Round won" : result === "lose" ? "Round lost" : "Draw";
-  log.append(item);
+  showMatch();
 
   const winner = matchWinner(match);
   if (winner === "you") {
@@ -123,13 +130,18 @@ async function choose(move: Move): Promise<void> {
 }
 
 moveButtons.forEach((btn) => btn.addEventListener("click", () => void choose(btn.dataset.move as Move)));
-again.addEventListener("click", reset);
+const nextMatch = (): void => {
+  const hadFocus = document.activeElement === again;
+  reset();
+  if (hadFocus) moveButtons[0]?.focus();
+};
+again.addEventListener("click", nextMatch);
 shortcuts({
   r: () => void choose("rock"),
   p: () => void choose("paper"),
   s: () => void choose("scissors"),
   n: () => {
-    if (matchWinner(match)) reset();
+    if (matchWinner(match)) nextMatch();
   },
 });
 initReset(() => {
@@ -139,13 +151,12 @@ initReset(() => {
 });
 
 // A match left half-played picks up where it was, so a reload can't wipe a losing score.
-const savedMatch = load("rock-paper-scissors-match", { you: 0, cpu: 0, target: 3, rounds: 0 });
+const savedMatch = restoreMatch(loadRaw("rock-paper-scissors-match"));
 showStats();
 reset();
-if (savedMatch.rounds > 0 && Number.isInteger(savedMatch.you) && Number.isInteger(savedMatch.cpu) && savedMatch.you >= 0 && savedMatch.cpu >= 0 && savedMatch.target === 3 && !matchWinner(savedMatch)) {
+if (savedMatch) {
   match = savedMatch;
-  youScore.textContent = String(match.you);
-  cpuScore.textContent = String(match.cpu);
+  showMatch();
   save("rock-paper-scissors-match", match);
   announce(`Welcome back. It's ${match.you} to ${match.cpu}. Make your move.`);
 }
