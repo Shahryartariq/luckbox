@@ -115,12 +115,3 @@ export function makeAbandonGuard(inProgress: () => boolean, warn: (message: stri
     timer = window.setTimeout(() => (armedKey = null), 3000);
   };
 }
-
-/** True when a keyboard shortcut should be ignored because the user is typing or holding a modifier. */
-export function isTyping(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement | null;
-  return (
-    event.metaKey || event.ctrlKey || event.altKey ||
-    !!target?.closest("input, textarea, select, [contenteditable='true']")
-  );
-}
