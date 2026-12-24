@@ -4,6 +4,9 @@ import { type Rng, cryptoRng, shuffle } from "../../shared/rng";
 export type Call = "higher" | "lower";
 export type CallResult = "right" | "wrong" | "tie";
 
+/** Cards kept for the trail. A long run would otherwise save every card it has seen after each call. */
+const HISTORY = 8;
+
 /** Aces are high in this game: 2 is lowest, A is highest. */
 export function rankValue(rank: Rank): number {
   return rank === "A" ? 14 : rank === "K" ? 13 : rank === "Q" ? 12 : rank === "J" ? 11 : Number(rank);
@@ -35,7 +38,7 @@ export class HigherOrLower {
   deck: Card[];
   streak = 0;
   over = false;
-  /** Cards seen this run, oldest first, including the current one. */
+  /** The last few cards of this run, oldest first, ending with the current one. */
   history: Card[];
 
   constructor(private readonly rng: Rng = cryptoRng) {
@@ -66,7 +69,7 @@ export class HigherOrLower {
   }
 
   save(): { deck: Card[]; current: Card; streak: number; over: boolean; history: Card[] } {
-    return { deck: this.deck, current: this.current, streak: this.streak, over: this.over, history: this.history.slice(-8) };
+    return { deck: this.deck, current: this.current, streak: this.streak, over: this.over, history: this.history };
   }
 
   /** Restores a saved run. Returns false (and changes nothing) for invalid data. */
@@ -78,7 +81,7 @@ export class HigherOrLower {
     };
     if (!d || !Array.isArray(d.deck) || !d.deck.every(isCard) || d.deck.length > 51 || !isCard(d.current)) return false;
     if (typeof d.streak !== "number" || !Number.isInteger(d.streak) || d.streak < 0 || typeof d.over !== "boolean") return false;
-    const history = Array.isArray(d.history) && d.history.every(isCard) ? d.history : [d.current];
+    const history = Array.isArray(d.history) && d.history.every(isCard) ? d.history.slice(-HISTORY) : [d.current];
     this.deck = d.deck;
     this.current = d.current;
     this.streak = d.streak;
@@ -104,7 +107,7 @@ export class HigherOrLower {
     if (result === "right") this.streak++;
     if (result === "wrong") this.over = true;
     this.current = card;
-    this.history.push(card);
+    this.history = [...this.history, card].slice(-HISTORY);
     return { card, result };
   }
 }
