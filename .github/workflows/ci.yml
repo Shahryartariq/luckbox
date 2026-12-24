@@ -76,4 +76,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Run Lighthouse on every page
-        run: npx --yes @lhci/cli@0.16.1 autorun
+        run: npm run lighthouse
