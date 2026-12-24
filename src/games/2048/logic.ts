@@ -2,6 +2,8 @@ import { type Rng, cryptoRng } from "../../shared/rng";
 
 export const SIZE = 4;
 export const WIN_VALUE = 2048;
+/** The biggest tile that can ever be made on a 4 by 4 board. */
+const MAX_VALUE = 131072;
 export type Direction = "up" | "down" | "left" | "right";
 
 export interface Tile {
@@ -138,15 +140,14 @@ export class Game2048 {
 
   /** Restores a saved game. Returns false if the data doesn't describe a valid board. */
   restore(data: { tiles: unknown; score: unknown; won: unknown }): boolean {
-    if (!Array.isArray(data.tiles) || typeof data.score !== "number" || typeof data.won !== "boolean") return false;
+    if (!Array.isArray(data.tiles) || typeof data.score !== "number" || !Number.isFinite(data.score) || typeof data.won !== "boolean") return false;
     const seen = new Set<number>();
     const tiles: Tile[] = [];
     for (const raw of data.tiles as unknown[]) {
-      const t = raw as Partial<Tile>;
-      const { value, row, col } = t;
+      const { value, row, col } = (raw ?? {}) as Partial<Tile>;
       if (
         typeof value !== "number" || typeof row !== "number" || typeof col !== "number" ||
-        value < 2 || (value & (value - 1)) !== 0 ||
+        !Number.isInteger(value) || value < 2 || value > MAX_VALUE || (value & (value - 1)) !== 0 ||
         !Number.isInteger(row) || !Number.isInteger(col) || row < 0 || row >= SIZE || col < 0 || col >= SIZE ||
         seen.has(row * SIZE + col)
       ) {

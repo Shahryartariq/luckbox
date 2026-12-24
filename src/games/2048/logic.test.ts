@@ -132,3 +132,22 @@ describe("Game2048", () => {
     expect(g.restore({ tiles: "x", score: 0, won: false })).toBe(false);
   });
 });
+
+describe("damaged saves", () => {
+  const tile = { value: 2, row: 0, col: 0 };
+  it.each([
+    ["an empty tile entry", { tiles: [null] }],
+    ["half a tile", { tiles: [{ ...tile, value: 2.5 }] }],
+    ["a tile too big to be real", { tiles: [{ ...tile, value: 262144 }] }],
+    ["a tile that isn't a power of two", { tiles: [{ ...tile, value: 6 }] }],
+    ["two tiles in one place", { tiles: [tile, tile] }],
+    ["a tile off the board", { tiles: [{ ...tile, row: 4 }] }],
+    ["a score that isn't a number", { tiles: [tile], score: NaN }],
+  ])("rejects %s and keeps the current game", (_, change) => {
+    const game = new Game2048(seededRng(1));
+    const before = structuredClone(game.tiles);
+    expect(game.restore({ score: 0, won: false, ...change })).toBe(false);
+    expect(game.tiles).toEqual(before);
+    expect(game.score).toBe(0);
+  });
+});
