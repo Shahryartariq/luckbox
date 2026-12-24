@@ -386,9 +386,14 @@ test.describe("small screens", () => {
     test(`A1 ${path} fits a 320px screen`, async ({ page }) => {
       await page.goto(path);
       await expectNoSideScroll(page);
-      for (const part of ["#sound-toggle", "h1"]) {
-        const fits = await page.locator(part).evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth && el.scrollWidth <= el.clientWidth);
-        expect(fits, part).toBe(true);
+      for (const part of await page.locator("#sound-toggle, h1, .ticket__name, .rps-arena, .rps-score").all()) {
+        const fits = await part.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth && el.scrollWidth <= el.clientWidth);
+        expect(fits, await part.innerText()).toBe(true);
+      }
+      // The score stays on one line: about as tall as its text.
+      if (path === "/rock-paper-scissors/") {
+        const lines = await page.locator(".rps-score").evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight));
+        expect(Math.round(lines)).toBe(1);
       }
     });
   }

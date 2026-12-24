@@ -685,6 +685,10 @@ button {
   font-size: 0.9375rem;
 }
 
+.howto .link-btn {
+  justify-self: start;
+}
+
 .more {
   margin-top: 2.5rem;
   display: grid;
