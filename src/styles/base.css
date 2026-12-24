@@ -190,6 +190,7 @@ button {
   padding: 0.35rem 0.9rem;
   font-size: 0.9375rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -240,6 +241,30 @@ button {
 
 .theme-switch button:focus-visible {
   outline-offset: 1px;
+}
+
+/* The smallest phones, and pages zoomed to 400%. */
+@media (max-width: 380px) {
+  .topbar {
+    gap: 0.5rem;
+  }
+
+  .topbar__tools {
+    gap: 0.4rem;
+  }
+
+  .wordmark {
+    font-size: 1.125rem;
+  }
+
+  .theme-switch button {
+    width: 1.75rem;
+  }
+
+  .chip {
+    padding-inline: 0.6rem;
+    font-size: 0.875rem;
+  }
 }
 
 /* ---------- Game page ---------- */
@@ -455,16 +480,17 @@ button {
   user-select: none;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--btn-bg) 85%, var(--ink));
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled, [aria-disabled="true"]) {
   transform: translateY(3px);
   box-shadow: 0 1px 0 var(--shadow);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.4;
   box-shadow: 0 2px 0 var(--shadow);
@@ -508,21 +534,20 @@ button {
   border: 2px solid var(--edge);
   border-radius: var(--radius-btn);
   overflow: hidden;
+  /* The gaps draw the lines between options, so they are right when options wrap too. */
+  gap: 2px;
+  background: var(--edge);
 }
 
 .segmented button {
+  flex: 1 1 auto;
   border: none;
-  border-right: 2px solid var(--edge);
   background: var(--surface-2);
   color: var(--text);
   padding: 0.45rem 0.9rem;
   font-weight: 700;
   cursor: pointer;
   min-height: 2.5rem;
-}
-
-.segmented button:last-child {
-  border-right: none;
 }
 
 .segmented button[aria-pressed="true"] {
@@ -532,7 +557,12 @@ button {
 
 .segmented button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  color: color-mix(in srgb, var(--text) 55%, var(--surface-2));
+}
+
+.segmented button[aria-pressed="true"]:disabled {
+  background: color-mix(in srgb, var(--strong) 55%, var(--surface-2));
+  color: var(--on-strong);
 }
 
 .segmented button:focus-visible {

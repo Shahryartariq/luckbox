@@ -9,7 +9,7 @@
   font-family: var(--font-display);
   text-transform: uppercase;
   font-weight: 400;
-  font-size: clamp(4.25rem, 17vw, 11rem);
+  font-size: clamp(3.25rem, 17vw, 11rem);
   line-height: 0.9;
   color: var(--sun);
   text-shadow: 0.05em 0.05em 0 var(--shadow);
