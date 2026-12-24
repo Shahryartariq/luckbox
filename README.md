@@ -47,7 +47,7 @@ Eight quick browser games, from pure luck to pure logic: **Blackjack**, **Mines*
 - **Sound effects** made with the Web Audio API, so there are no audio files to download. One toggle, remembered
 - **Accessible:** screen-reader announcements for every result, visible focus that stays where you are playing, layouts that fit a 320 px wide screen, reduced-motion support, and automated axe checks against WCAG 2.2 AA on every page, before and during a game
 - **Fair randomness** from `crypto.getRandomValues`, with Fisher-Yates shuffles
-- **Fast:** no framework, under 4 KB of gzipped JavaScript per game, preloaded Latin-only fonts with size-matched fallbacks (no layout shift), and Lighthouse 100 in every category on every page, checked in CI
+- **Fast:** no framework, under 4 KB of gzipped JavaScript per game plus about 5 KB shared by all of them, and preloaded Latin-only fonts with size-matched fallbacks (no layout shift). CI fails if any page drops below 100 for accessibility or SEO, 95 for best practices or 90 for performance in Lighthouse
 
 ## Tech stack
 
