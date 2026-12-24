@@ -1,5 +1,5 @@
 import "./style.css";
-import { $, pulse, shortcuts } from "../../shared/dom";
+import { $, arrowKeyGrid, makeChoices, pulse, shortcuts } from "../../shared/dom";
 import { load, loadRaw, remove, save } from "../../shared/storage";
 import { announce, initGamePage, initReset, renderStats } from "../../shared/shell";
 import { play } from "../../shared/sound";
@@ -12,7 +12,6 @@ let stats = load("mines", DEFAULT_STATS);
 let mines: number = (MINE_OPTIONS as readonly number[]).includes(stats.mines) ? stats.mines : 3;
 
 const grid = $("grid");
-const optionsBox = $("mine-options");
 const cashBtn = $<HTMLButtonElement>("cash-out");
 const cashLabel = $("cash-out-label");
 const newBtn = $<HTMLButtonElement>("new-round");
@@ -39,22 +38,18 @@ function persist(): void {
   stats.mostPoints = Math.max(stats.mostPoints, stats.points);
   save("mines", stats);
   // A round with tiles flipped has its stake taken, so keep it across reloads.
-  if (round && round.status === "playing" && round.safeCount > 0) save("mines-round", round.save());
+  if (round && underWay()) save("mines-round", round.save());
   else remove("mines-round");
   showStats();
 }
 
 function buildGrid(): void {
   for (let i = 0; i < SIZE; i++) {
-    const row = Math.floor(i / 5) + 1;
-    const col = (i % 5) + 1;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "tile";
     b.dataset.index = String(i);
-    b.setAttribute("aria-label", `Tile row ${row}, column ${col}`);
     b.addEventListener("click", () => reveal(i));
-    b.addEventListener("keydown", (e) => moveFocus(e, i));
     tiles.push(b);
   }
   // Five rows for screen readers using the grid role.
@@ -70,39 +65,25 @@ function buildGrid(): void {
     }
     grid.append(rowEl);
   }
+  arrowKeyGrid(tiles, 5)(0);
 }
 
-/** Arrow keys move around the board. */
-function moveFocus(e: KeyboardEvent, i: number): void {
-  const delta: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 5, ArrowUp: -5 };
-  const d = delta[e.key];
-  if (d === undefined) return;
-  const next = i + d;
-  if (next < 0 || next >= SIZE) return;
-  if ((d === 1 || d === -1) && Math.floor(next / 5) !== Math.floor(i / 5)) return;
-  e.preventDefault();
-  tiles[next]?.focus();
-}
+const updateOptions = makeChoices<number>(
+  $("mine-options"),
+  MINE_OPTIONS,
+  (b, n) => {
+    b.textContent = String(n);
+    b.setAttribute("aria-label", `${n} mines`);
+  },
+  (n) => {
+    mines = n;
+    persist();
+    startRound();
+  },
+);
 
-function renderOptions(): void {
-  const locked = !!round && round.status === "playing" && round.safeCount > 0;
-  optionsBox.replaceChildren(
-    ...MINE_OPTIONS.map((n) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = String(n);
-      b.setAttribute("aria-label", `${n} mines`);
-      b.setAttribute("aria-pressed", String(n === mines));
-      b.disabled = locked;
-      b.addEventListener("click", () => {
-        mines = n;
-        persist();
-        startRound();
-      });
-      return b;
-    }),
-  );
-}
+/** A tile has been flipped, so the stake is taken and the round has to be played out. */
+const underWay = (): boolean => !!round && round.status === "playing" && round.safeCount > 0;
 
 function render(): void {
   const r = round;
@@ -112,7 +93,8 @@ function render(): void {
     const isMine = !!r && r.mineAt.has(i);
     t.dataset.state = revealedSafe ? "gem" : over && isMine ? (r.hit === i ? "boom" : "mine") : over ? "dim" : "hidden";
     t.textContent = revealedSafe ? "◆" : over && isMine ? "✸" : "";
-    t.disabled = !r || r.status !== "playing" || revealedSafe;
+    // Not `disabled`: that would drop keyboard focus out of the board after every flip.
+    t.setAttribute("aria-disabled", String(!r || r.status !== "playing" || revealedSafe));
     const row = Math.floor(i / 5) + 1;
     const col = (i % 5) + 1;
     const what = revealedSafe ? "safe" : over && isMine ? "mine" : "hidden";
@@ -129,7 +111,7 @@ function render(): void {
   const broke = stats.points < STAKE && (!r || r.status !== "playing");
   refillBtn.hidden = !broke;
   newBtn.hidden = broke;
-  renderOptions();
+  updateOptions(mines, underWay);
 }
 
 function startRound(): void {
@@ -147,7 +129,7 @@ function startRound(): void {
 
 function reveal(i: number): void {
   const r = round;
-  if (!r || r.status !== "playing") return;
+  if (!r || r.status !== "playing" || r.revealed.has(i)) return;
   if (r.safeCount === 0) {
     stats.points -= STAKE;
     stats.rounds++;
@@ -172,8 +154,11 @@ function reveal(i: number): void {
   }
   persist();
   render();
-  if (status !== "playing") newBtn.focus();
+  if (status !== "playing") focusNext();
 }
+
+/** After a round, the button that carries on: a new round, or a refill once you're out of points. */
+const focusNext = (): void => (newBtn.hidden ? refillBtn : newBtn).focus();
 
 function cashOut(): void {
   const r = round;
@@ -186,17 +171,12 @@ function cashOut(): void {
   announce(`Cashed out at ${fmt(r.multiplier)} for ${paid} points.`, "win");
   persist();
   render();
-  newBtn.focus();
+  focusNext();
 }
 
 cashBtn.addEventListener("click", cashOut);
-newBtn.addEventListener("click", () => {
-  if (round && round.status === "playing" && round.safeCount > 0) {
-    announce("Cash out or finish this round first.");
-    return;
-  }
-  startRound();
-});
+const newRound = (): void => (underWay() ? announce("Cash out or finish this round first.") : startRound());
+newBtn.addEventListener("click", newRound);
 refillBtn.addEventListener("click", () => {
   stats.points = STARTING_POINTS;
   persist();
@@ -205,15 +185,13 @@ refillBtn.addEventListener("click", () => {
 });
 shortcuts({
   c: cashOut,
-  n: () => {
-    if (!round || round.status !== "playing" || round.safeCount === 0) startRound();
-  },
+  n: newRound,
 });
 initReset(() => {
   remove("mines");
   stats = { ...DEFAULT_STATS, mines };
   persist();
-  if (!round || round.status !== "playing" || round.safeCount === 0) startRound();
+  if (!underWay()) startRound();
 });
 
 buildGrid();

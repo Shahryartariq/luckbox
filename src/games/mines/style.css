@@ -50,22 +50,23 @@
   box-shadow: 0 4px 0 var(--shadow);
   font-size: clamp(1.25rem, 5vw, 1.75rem);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     transform 80ms ease,
     box-shadow 80ms ease,
     background-color 150ms ease;
 }
 
-.tile:hover:not(:disabled) {
+.tile:hover:not([aria-disabled="true"]) {
   background: color-mix(in srgb, var(--accent) 80%, var(--ink));
 }
 
-.tile:active:not(:disabled) {
+.tile:active:not([aria-disabled="true"]) {
   transform: translateY(3px);
   box-shadow: 0 1px 0 var(--shadow);
 }
 
-.tile:disabled {
+.tile[aria-disabled="true"] {
   cursor: default;
 }
 

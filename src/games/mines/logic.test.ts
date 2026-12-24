@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seededRng } from "../../shared/rng";
-import { MinesRound, SIZE, multiplier, safeChance } from "./logic";
+import { MINE_OPTIONS, MinesRound, SIZE, STAKE, multiplier, safeChance } from "./logic";
 
 describe("multiplier", () => {
   it("is fair: chance of surviving times multiplier is 1", () => {
@@ -67,5 +67,46 @@ describe("MinesRound", () => {
     const safe = [...Array(SIZE).keys()].find((i) => !r.mineAt.has(i))!;
     r.reveal(safe);
     expect(() => r.reveal(safe)).toThrow();
+  });
+});
+
+describe("rounding", () => {
+  /** n choose k in whole numbers of any size, so there is no rounding to get wrong. */
+  const choose = (n: number, k: number): bigint => {
+    let top = 1n;
+    let bottom = 1n;
+    for (let i = 0; i < k; i++) {
+      top *= BigInt(n - i);
+      bottom *= BigInt(i + 1);
+    }
+    return top / bottom;
+  };
+
+  it("shows and pays the exact multiplier for every round you can play", () => {
+    for (const mines of MINE_OPTIONS) {
+      const round = new MinesRound(mines, STAKE, seededRng(mines));
+      const safe = [...Array(SIZE).keys()].filter((i) => !round.mineAt.has(i));
+      safe.forEach((tile, n) => {
+        round.reveal(tile);
+        const hundredths = (100n * choose(SIZE, n + 1)) / choose(SIZE - mines, n + 1);
+        expect(round.multiplier, `${mines} mines, ${n + 1} safe`).toBe(Number(hundredths) / 100);
+        expect(round.payout, `${mines} mines, ${n + 1} safe`).toBe(Number((BigInt(STAKE) * hundredths) / 100n));
+      });
+    }
+  });
+});
+
+describe("damaged saves", () => {
+  it.each([
+    ["no mines", { mines: 0, mineAt: [] }],
+    ["all mines", { mines: 25, mineAt: [...Array(25).keys()], revealed: [] }],
+    ["half a mine", { mines: 2.5 }],
+    ["no stake", { stake: 0 }],
+    ["a stake that isn't a whole number", { stake: 0.5 }],
+    ["a tile off the board", { revealed: [25] }],
+  ])("rejects %s", (_, change) => {
+    const good = { mines: 3, stake: 10, mineAt: [0, 1, 2], revealed: [5], status: "playing", hit: null };
+    expect(MinesRound.restore(good)).not.toBeNull();
+    expect(MinesRound.restore({ ...good, ...change })).toBeNull();
   });
 });
