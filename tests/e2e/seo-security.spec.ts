@@ -60,13 +60,20 @@ test("every page has a canonical URL, social image and structured data", async (
   }
 });
 
+test("an address that can't be decoded gets an error page, and the server keeps running", async ({ request }) => {
+  expect((await request.get("/%E0%A4%A")).status()).toBe(400);
+  expect((await request.get("/")).status()).toBe(200);
+});
+
 test("sitemap, robots and manifest are valid", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
   for (const path of ["/", ...GAME_PATHS]) expect(sitemap).toContain(`<loc>${SITE}${path}</loc>`);
-  expect(sitemap).toContain("<lastmod>");
+  // The build date isn't when a page last changed, and search engines stop trusting dates that are wrong.
+  expect(sitemap).not.toContain("<lastmod>");
   const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toContain(`Sitemap: ${SITE}/sitemap.xml`);
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.name).toBe("luckbox");
+  expect(manifest.id).toBe("/");
   for (const icon of manifest.icons as { src: string }[]) expect((await request.get(icon.src)).status()).toBe(200);
 });

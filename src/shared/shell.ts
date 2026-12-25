@@ -2,7 +2,8 @@ import "../styles/fonts.css";
 import "../styles/base.css";
 import { $ } from "./dom";
 import { getGame } from "./games";
-import { isSoundOn, onSoundChange, setSound } from "./sound";
+import { changeSettings, getSettings, onSettings, reloadSettings } from "./settings";
+import { changedElsewhere, onSaveConflict } from "./storage";
 import { initThemeSwitch } from "./theme";
 
 /** Shared setup for every game page. */
@@ -10,23 +11,61 @@ export function initGamePage(slug: string): void {
   const game = getGame(slug);
   document.body.dataset.color = game.color;
   initTopbar();
+  initShortcutsToggle();
+  followOtherTabs();
 }
 
 /** The theme switch and sound toggle shared by every page. */
 export function initTopbar(): void {
   initThemeSwitch();
   initSoundToggle();
+  window.addEventListener("storage", (event) => {
+    if (event.key === "luckbox:settings" || event.key === null) reloadSettings();
+  });
+  // Going back can show this page exactly as it was left, before a change made on another page.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) reloadSettings();
+  });
+  // Holding Enter must not press a button or send a form again and again.
+  document.addEventListener("keydown", (event) => {
+    if (event.repeat && event.key === "Enter" && (event.target as HTMLElement).closest("button, input")) event.preventDefault();
+  });
 }
 
-export function initSoundToggle(): void {
-  const soundBtn = $<HTMLButtonElement>("sound-toggle");
-  const render = (on: boolean): void => {
-    soundBtn.setAttribute("aria-pressed", String(on));
-    soundBtn.textContent = on ? "Sound on" : "Sound off";
+function initSoundToggle(): void {
+  const btn = $<HTMLButtonElement>("sound-toggle");
+  btn.addEventListener("click", () => changeSettings({ sound: !getSettings().sound }));
+  onSettings(({ sound }) => {
+    btn.setAttribute("aria-pressed", String(sound));
+    btn.textContent = sound ? "Sound on" : "Sound off";
+  });
+}
+
+/** Turns letter and number shortcuts off for people whose speech input or tremor presses them by accident. */
+function initShortcutsToggle(): void {
+  const btn = $<HTMLButtonElement>("shortcuts-toggle");
+  btn.addEventListener("click", () => changeSettings({ shortcuts: !getSettings().shortcuts }));
+  onSettings(({ shortcuts }) => {
+    btn.textContent = `Turn letter and number shortcuts ${shortcuts ? "off" : "on"}`;
+  });
+}
+
+/** Loads this game again once you come back to a tab whose saved game or stats were changed in another one. */
+function followOtherTabs(): void {
+  const catchUp = (): void => {
+    if (changedElsewhere()) window.location.reload();
   };
-  render(isSoundOn());
-  soundBtn.addEventListener("click", () => setSound(!isSoundOn()));
-  onSoundChange(render);
+  window.addEventListener("focus", catchUp);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) catchUp();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) catchUp();
+  });
+  // A tab in the background waits for you to come back, so two tabs can't keep reloading each other.
+  onSaveConflict(() => {
+    if (document.hasFocus()) window.setTimeout(catchUp);
+  });
 }
 
 export interface StatItem {
@@ -57,21 +96,22 @@ export function initReset(onReset: () => void): void {
   const btn = $<HTMLButtonElement>("reset-stats");
   let armed = false;
   let timer: number | undefined;
+  const show = (text: string, ms: number): void => {
+    btn.textContent = text;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      armed = false;
+      btn.textContent = "Reset stats";
+    }, ms);
+  };
   btn.addEventListener("click", () => {
-    if (!armed) {
-      armed = true;
-      btn.textContent = "Click again to reset";
-      timer = window.setTimeout(() => {
-        armed = false;
-        btn.textContent = "Reset stats";
-      }, 3000);
+    armed = !armed;
+    if (armed) {
+      show("Click again to reset", 3000);
       return;
     }
-    window.clearTimeout(timer);
-    armed = false;
-    btn.textContent = "Stats reset";
     onReset();
-    window.setTimeout(() => (btn.textContent = "Reset stats"), 1500);
+    show("Stats reset", 1500);
   });
 }
 

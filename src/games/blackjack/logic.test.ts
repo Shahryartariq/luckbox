@@ -191,3 +191,44 @@ describe("save and restore", () => {
     expect(game.restore({ phase: "player", hands: [{ cards: [], bet: -5 }], active: 0, dealer: [], shoe: [] })).toBe(false);
   });
 });
+
+describe("shoe", () => {
+  const filler = (n: number): Card[] => Array.from({ length: n }, () => ({ rank: "2", suit: "clubs" }));
+
+  it("never reshuffles in the middle of a round", () => {
+    const game = new Blackjack(100, seededRng(1));
+    // One card over the limit: the deal takes it well below.
+    expect(game.restore({ phase: "betting", hands: [], active: 0, dealer: [], shoe: filler(53) })).toBe(true);
+    game.deal(10);
+    game.hit();
+    game.hit();
+    expect(game.cardsLeft).toBe(47);
+    expect(game.player.map((c) => c.rank)).toEqual(["2", "2", "2", "2"]);
+    game.stand();
+    while (game.phase === "dealer") game.dealerStep();
+    game.deal(10);
+    expect(game.cardsLeft).toBe(204);
+  });
+});
+
+describe("damaged rounds", () => {
+  const cards = (...ranks: Card["rank"][]): Card[] => ranks.map((rank) => ({ rank, suit: "spades" }));
+  const hand = { cards: cards("10", "5"), bet: 10, doubled: false, done: false, fromSplit: false, outcome: null };
+  const good = { phase: "player", hands: [hand], active: 0, dealer: cards("9", "7"), shoe: cards("2", "3") };
+
+  it.each([
+    ["an empty hand entry", { hands: [null] }],
+    ["a hand with one card", { hands: [{ ...hand, cards: cards("10") }] }],
+    ["a dealer with one card", { dealer: cards("9") }],
+    ["no hand left to play", { hands: [{ ...hand, done: true }] }],
+    ["a hand that is already bust", { hands: [{ ...hand, cards: cards("10", "5", "K") }] }],
+    ["a turn that belongs to no hand", { active: 3 }],
+    ["a bet you can't cover", { hands: [{ ...hand, bet: 500 }] }],
+    ["the dealer playing before you are done", { phase: "dealer" }],
+  ])("rejects %s", (_, change) => {
+    const game = new Blackjack(100, seededRng(1));
+    expect(game.restore({ ...good, ...change })).toBe(false);
+    expect(game.phase).toBe("betting");
+    expect(game.restore(good)).toBe(true);
+  });
+});

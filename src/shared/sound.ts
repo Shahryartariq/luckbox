@@ -1,28 +1,11 @@
-import { load, save } from "./storage";
+import { getSettings } from "./settings";
 
 /**
  * Tiny synthesized sound effects (no audio files to download).
- * Sound is on by default and the choice is remembered.
  */
 type Cue = "tap" | "flip" | "win" | "lose" | "push" | "boom";
 
-const settings = load("settings", { sound: true });
 let ctx: AudioContext | undefined;
-const listeners = new Set<(on: boolean) => void>();
-
-export function isSoundOn(): boolean {
-  return settings.sound;
-}
-
-export function setSound(on: boolean): void {
-  settings.sound = on;
-  save("settings", settings);
-  listeners.forEach((fn) => fn(on));
-}
-
-export function onSoundChange(fn: (on: boolean) => void): void {
-  listeners.add(fn);
-}
 
 function tone(freq: number, start: number, length: number, type: OscillatorType, gain = 0.12): void {
   if (!ctx) return;
@@ -40,7 +23,7 @@ function tone(freq: number, start: number, length: number, type: OscillatorType,
 }
 
 export function play(cue: Cue): void {
-  if (!settings.sound) return;
+  if (!getSettings().sound) return;
   try {
     ctx ??= new AudioContext();
     if (ctx.state === "suspended") void ctx.resume();

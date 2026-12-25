@@ -7,6 +7,8 @@ export const LEVELS = {
 } as const;
 
 export type Level = keyof typeof LEVELS;
+/** Own keys only, so a damaged save can't pass off "toString" as a level. */
+export const isLevel = (x: unknown): x is Level => typeof x === "string" && Object.hasOwn(LEVELS, x);
 export type GuessResult = "higher" | "lower" | "correct";
 
 export interface GuessEntry {
@@ -73,8 +75,8 @@ export interface SavedGuessGame {
 /** Rebuilds a saved game by replaying its guesses. Returns null for data that isn't a valid game. */
 export function restoreGame(data: unknown): NumberGuess | null {
   const d = data as Partial<SavedGuessGame> | null;
-  if (!d || typeof d.level !== "string" || !(d.level in LEVELS) || !Array.isArray(d.guesses)) return null;
-  const level = d.level as Level;
+  if (!d || !isLevel(d.level) || !Array.isArray(d.guesses)) return null;
+  const level = d.level;
   const max = LEVELS[level].max;
   if (!Number.isInteger(d.answer) || (d.answer as number) < 1 || (d.answer as number) > max) return null;
   const answer = d.answer as number;

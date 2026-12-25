@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seededRng } from "../../shared/rng";
-import { type Board, type Cell, type Mark, TicTacToe, bestMoves, cpuMove, emptyBoard, finishingMove, openCells, other, winner } from "./logic";
+import { type Board, type Cell, type Mark, TicTacToe, bestMoves, cpuMove, emptyBoard, finishingMove, isLevel, openCells, other, winner } from "./logic";
 
 const b = (s: string): Board => [...s].map((c): Cell => (c === "X" || c === "O" ? c : null));
 
@@ -106,5 +106,62 @@ describe("TicTacToe", () => {
     expect(TicTacToe.restore({ board: b("X........"), turn: "O", level: "silly", starter: "X" })).toBeNull();
     expect(TicTacToe.restore(null)).toBeNull();
     expect(other("X")).toBe("O");
+  });
+});
+
+describe("remembering boards", () => {
+  /** The plain search: no memory, so slow but easy to trust. */
+  function slowBest(board: Board, me: Mark): number[] {
+    const value = (mark: Mark, depth: number): number => {
+      const w = winner(board);
+      if (w) return w.mark === me ? 10 - depth : depth - 10;
+      const scores = openCells(board).map((i) => {
+        board[i] = mark;
+        const s = value(other(mark), depth + 1);
+        board[i] = null;
+        return s;
+      });
+      if (scores.length === 0) return 0;
+      return mark === me ? Math.max(...scores) : Math.min(...scores);
+    };
+    const scored = openCells(board).map((i) => {
+      board[i] = me;
+      const s = value(other(me), 1);
+      board[i] = null;
+      return [i, s] as const;
+    });
+    const top = Math.max(...scored.map(([, s]) => s));
+    return scored.filter(([, s]) => s === top).map(([i]) => i);
+  }
+
+  it("finds the same best moves as the plain search on every board from the fourth move on", () => {
+    const seen = new Set<string>();
+    const different: string[] = [];
+    const visit = (board: Board, turn: Mark): void => {
+      const key = turn + board.map((c) => c ?? "-").join("");
+      if (seen.has(key) || winner(board) || openCells(board).length === 0) return;
+      seen.add(key);
+      // Emptier boards take the plain search too long. "Never loses" above covers those.
+      if (openCells(board).length <= 6 && String(bestMoves(board, turn)) !== String(slowBest([...board], turn))) different.push(key);
+      for (const i of openCells(board)) {
+        const next = [...board];
+        next[i] = turn;
+        visit(next, other(turn));
+      }
+    };
+    visit(emptyBoard(), "X");
+    visit(emptyBoard(), "O");
+    expect(different).toEqual([]);
+    expect(seen.size).toBeGreaterThan(8000);
+  });
+
+  it("only knows real levels", () => {
+    expect(isLevel("hard")).toBe(true);
+    for (const x of ["toString", "constructor", "", null, 3]) expect(isLevel(x)).toBe(false);
+    expect(TicTacToe.restore({ board: b("X........"), turn: "O", level: "toString", starter: "X" })).toBeNull();
+  });
+
+  it("medium always blocks a line you are about to finish", () => {
+    for (let seed = 0; seed < 50; seed++) expect(cpuMove(b("XX..O...."), "O", "medium", seededRng(seed))).toBe(2);
   });
 });

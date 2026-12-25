@@ -1,6 +1,6 @@
 import "./style.css";
 import { renderCard } from "../../shared/cards";
-import { $, shortcuts, wait } from "../../shared/dom";
+import { $, makeChoices, shortcuts, wait } from "../../shared/dom";
 import { load, loadRaw, remove, save } from "../../shared/storage";
 import { announce, initGamePage, initReset, renderStats } from "../../shared/shell";
 import { play } from "../../shared/sound";
@@ -10,7 +10,7 @@ initGamePage("blackjack");
 
 const DEFAULT_STATS = { chips: STARTING_CHIPS, bet: 10, won: 0, lost: 0, pushes: 0, blackjacks: 0, mostChips: STARTING_CHIPS };
 let stats = load("blackjack", DEFAULT_STATS);
-if (stats.chips < 0) stats.chips = STARTING_CHIPS;
+if (stats.chips < 0 || !Number.isInteger(stats.chips)) stats.chips = STARTING_CHIPS;
 
 const game = new Blackjack(stats.chips);
 let bet: number = (BETS as readonly number[]).includes(stats.bet) ? stats.bet : 10;
@@ -29,7 +29,6 @@ const btn = {
   split: $<HTMLButtonElement>("split"),
   refill: $<HTMLButtonElement>("refill"),
 };
-const betBox = $("bets");
 
 function showStats(): void {
   renderStats([
@@ -101,30 +100,27 @@ function renderHands(newCards: { player?: number; dealer?: number } = {}): void 
   dealerTotal.textContent = hideHole ? totalText(game.dealer.slice(0, 1)) : totalText(game.dealer);
 }
 
-function renderBets(): void {
-  const locked = game.phase === "player" || game.phase === "dealer" || busy;
-  betBox.replaceChildren(
-    ...BETS.map((amount) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = String(amount);
-      b.setAttribute("aria-label", `Bet ${amount} chips`);
-      b.setAttribute("aria-pressed", String(amount === bet));
-      b.disabled = locked || amount > game.chips;
-      b.addEventListener("click", () => {
-        bet = amount;
-        persist();
-        renderControls();
-      });
-      return b;
-    }),
-  );
-}
+const updateBets = makeChoices<number>(
+  $("bets"),
+  BETS,
+  (b, amount) => {
+    b.textContent = String(amount);
+    b.setAttribute("aria-label", `Bet ${amount} chips`);
+  },
+  (amount) => {
+    bet = amount;
+    persist();
+    renderControls();
+  },
+);
+
+const isBroke = (): boolean => game.chips < Math.min(...BETS);
+const OUT_OF_CHIPS = "You're out of chips. Refill to keep playing.";
 
 function renderControls(): void {
   const playing = game.phase === "player" && !busy;
   const inRound = game.phase === "player" || game.phase === "dealer";
-  const broke = game.chips < Math.min(...BETS);
+  const broke = isBroke();
   // Fall back to the largest bet you can afford.
   if (!broke && bet > game.chips) bet = [...BETS].reverse().find((b) => b <= game.chips) ?? BETS[0];
   btn.deal.disabled = busy || inRound || broke || !game.canDeal(bet);
@@ -135,8 +131,11 @@ function renderControls(): void {
   btn.double.disabled = !playing || !game.canDouble();
   btn.split.disabled = !playing || !game.canSplit();
   chipsEl.textContent = String(game.chips);
-  renderBets();
+  updateBets(bet, (amount) => inRound || busy || amount > game.chips);
 }
+
+/** After a round, the button that carries on: deal, or a refill once you're out of chips. */
+const focusNext = (): void => (btn.deal.hidden ? btn.refill : btn.deal).focus();
 
 function handSummary(h: Hand, n: number, many: boolean): string {
   const net = payout(h.outcome ?? "push", h.bet);
@@ -169,9 +168,9 @@ function report(): void {
   const lines = game.hands.map((h, n) => handSummary(h, n, many));
   const net = game.net;
   if (many) lines.push(net > 0 ? `Net +${net}.` : net < 0 ? `Net ${net}.` : "You break even.");
+  if (isBroke()) lines.push(OUT_OF_CHIPS);
   announce(lines.join(" "), net > 0 ? "win" : net < 0 ? "lose" : "push");
   play(net > 0 ? "win" : net < 0 ? "lose" : "push");
-  if (game.chips < Math.min(...BETS)) announce("You're out of chips. Refill to keep playing.", "lose");
   persist();
 }
 
@@ -193,7 +192,7 @@ async function dealerTurn(): Promise<void> {
   renderHands();
   report();
   renderControls();
-  btn.deal.focus();
+  focusNext();
 }
 
 function prompt(prefix = ""): void {
@@ -214,9 +213,12 @@ async function afterPlayerAction(): Promise<void> {
     renderHands();
     report();
     renderControls();
-    btn.deal.focus();
+    focusNext();
   } else {
+    // Double and Split switch off after use. Don't leave the keyboard on a dead button.
+    const used = document.activeElement;
     renderControls();
+    if (used instanceof HTMLButtonElement && used.disabled) btn.hit.focus();
     prompt();
   }
 }
@@ -304,5 +306,5 @@ if (resumed && game.phase === "player") {
 } else if (resumed && game.phase === "dealer") {
   void dealerTurn();
 } else {
-  announce(game.chips < Math.min(...BETS) ? "You're out of chips. Refill to keep playing." : "Pick a bet and deal.");
+  announce(isBroke() ? OUT_OF_CHIPS : "Pick a bet and deal.");
 }

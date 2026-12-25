@@ -2,7 +2,7 @@ import { type Card, RANKS, type Rank, SUITS, shuffledDeck } from "../../shared/c
 import { type Rng, cryptoRng } from "../../shared/rng";
 
 export const DECKS = 4;
-/** Reshuffle when fewer than this many cards are left in the shoe. */
+/** Reshuffle before a new round when fewer than this many cards are left. That is far more than one round can use. */
 export const RESHUFFLE_AT = 52;
 export const BETS = [5, 10, 25, 50] as const;
 export const STARTING_CHIPS = 100;
@@ -42,7 +42,6 @@ export function dealerShouldHit(cards: readonly Card[]): boolean {
   return handValue(cards).total < 17;
 }
 
-/** Decides the hand. Call once both hands are final. */
 /**
  * Decides one hand. Call once both hands are final.
  * A split hand that makes 21 with two cards counts as 21, not blackjack.
@@ -137,7 +136,7 @@ export class Blackjack {
   }
 
   private draw(): Card {
-    if (this.shoe.length < RESHUFFLE_AT) this.shoe = shuffledDeck(DECKS, this.rng);
+    if (this.shoe.length === 0) this.shoe = shuffledDeck(DECKS, this.rng);
     const card = this.shoe.pop();
     if (!card) throw new Error("Shoe is empty");
     return card;
@@ -163,6 +162,8 @@ export class Blackjack {
   /** Starts a round. Bets stay on the table until the round settles. */
   deal(bet: number): void {
     if (!this.canDeal(bet)) throw new Error("Can't deal now");
+    // Never in the middle of a round, or cards already on the table could be dealt again.
+    if (this.shoe.length < RESHUFFLE_AT) this.shoe = shuffledDeck(DECKS, this.rng);
     const cards = [this.draw()];
     this.dealer = [this.draw()];
     cards.push(this.draw());
@@ -275,7 +276,7 @@ export class Blackjack {
     if (!cards(t.dealer) || !cards(t.shoe) || !Array.isArray(t.hands) || t.hands.length > 2) return false;
     const hands: Hand[] = [];
     for (const raw of t.hands as unknown[]) {
-      const h = raw as Partial<Hand>;
+      const h = (raw ?? {}) as Partial<Hand>;
       if (!cards(h.cards) || typeof h.bet !== "number" || !Number.isInteger(h.bet) || h.bet <= 0) return false;
       hands.push({
         cards: h.cards,
@@ -286,11 +287,17 @@ export class Blackjack {
         outcome: (["blackjack", "win", "lose", "push"] as const).find((o) => o === h.outcome) ?? null,
       });
     }
-    const active = typeof t.active === "number" && t.active >= 0 && t.active < Math.max(hands.length, 1) ? t.active : 0;
-    if ((t.phase === "player" || t.phase === "dealer") && hands.length === 0) return false;
+    const active = hands.findIndex((_, i) => i === t.active);
+    if (t.phase === "player" || t.phase === "dealer") {
+      // A round has to be one you can finish, with bets you can cover.
+      if (hands.length === 0 || t.dealer.length < 2 || hands.some((h) => h.cards.length < 2)) return false;
+      if (hands.reduce((sum, h) => sum + h.bet, 0) > this.chips) return false;
+      const turn = hands[active];
+      if (t.phase === "player" ? !turn || turn.done || handValue(turn.cards).total >= 21 : hands.some((h) => !h.done)) return false;
+    }
     this.phase = t.phase as Phase;
     this.hands = hands;
-    this.active = active;
+    this.active = Math.max(active, 0);
     this.dealer = t.dealer;
     if (t.shoe.length > 0) this.shoe = t.shoe;
     return true;

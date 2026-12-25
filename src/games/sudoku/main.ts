@@ -1,36 +1,21 @@
 import "./style.css";
-import { $, isTyping, makeAbandonGuard } from "../../shared/dom";
+import { $, ignoreKey, makeAbandonGuard, makeChoices } from "../../shared/dom";
 import { randomInt } from "../../shared/rng";
-import { load, remove, save } from "../../shared/storage";
+import { load, loadRaw, remove, save } from "../../shared/storage";
 import { announce, initGamePage, initReset, renderStats } from "../../shared/shell";
 import { play } from "../../shared/sound";
-import { type Board, LEVELS, type Level, colOf, peersOf, conflicts, formatTime, generate, isSolved, rowOf } from "./logic";
+import { type Board, LEVELS, type Level, type SavedSudoku, colOf, conflicts, formatTime, generate, isLevel, isSolved, peersOf, restoreSudoku, rowOf } from "./logic";
 
 initGamePage("sudoku");
 
 const DEFAULT_STATS = { solved: 0, bestEasy: 0, bestMedium: 0, bestHard: 0, level: "easy" };
 let stats = load("sudoku", DEFAULT_STATS);
 
-interface SavedGame {
-  puzzle: number[];
-  solution: number[];
-  values: number[];
+/** The board as it was before a change, for undo. */
+interface Step {
+  selected: number;
+  values: Board;
   notes: number[];
-  level: string;
-  elapsed: number;
-  hints: number;
-  done: boolean;
-}
-const EMPTY_GAME: SavedGame = { puzzle: [], solution: [], values: [], notes: [], level: "easy", elapsed: 0, hints: 0, done: false };
-
-const isLevel = (x: string): x is Level => x in LEVELS;
-const validBoard = (b: unknown): b is number[] =>
-  Array.isArray(b) && b.length === 81 && b.every((v) => Number.isInteger(v) && v >= 0 && v <= 9);
-
-interface Move {
-  cell: number;
-  value: number;
-  notes: number;
 }
 
 let puzzle: Board = [];
@@ -44,7 +29,7 @@ let hints = 0;
 let done = false;
 let selected = 40;
 let notesMode = false;
-let history: Move[] = [];
+let history: Step[] = [];
 let timer: number | undefined;
 
 const boardEl = $("board");
@@ -67,7 +52,7 @@ function showStats(): void {
 }
 
 function persistGame(): void {
-  save("sudoku-game", { puzzle, solution, values, notes, level, elapsed, hints, done } satisfies SavedGame);
+  save("sudoku-game", { puzzle, solution, values, notes, level, elapsed, hints, done } satisfies SavedSudoku);
 }
 
 function buildBoard(): void {
@@ -164,21 +149,14 @@ function render(): void {
   boardEl.dataset.done = String(done);
 }
 
-function renderLevels(): void {
-  const box = $("levels");
-  box.replaceChildren(
-    ...(Object.keys(LEVELS) as Level[]).map((l) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = LEVELS[l].label;
-      b.setAttribute("aria-pressed", String(l === level));
-      b.addEventListener("click", () => {
-        if (l !== level) guard(`level-${l}`, `Press again to drop this puzzle and start a ${LEVELS[l].label.toLowerCase()} one.`, () => newPuzzle(l));
-      });
-      return b;
-    }),
-  );
-}
+const updateLevels = makeChoices(
+  $("levels"),
+  Object.keys(LEVELS) as Level[],
+  (b, l) => (b.textContent = LEVELS[l].label),
+  (l) => {
+    if (l !== level) guard(`level-${l}`, `Press again to drop this puzzle and start a ${LEVELS[l].label.toLowerCase()} one.`, () => newPuzzle(l));
+  },
+);
 
 function tick(): void {
   if (done || document.hidden) return;
@@ -199,7 +177,7 @@ function select(i: number, focus = true): void {
 }
 
 function setCell(i: number, value: number, cellNotes: number): void {
-  history.push({ cell: i, value: values[i] ?? 0, notes: notes[i] ?? 0 });
+  history.push({ selected: i, values: [...values], notes: [...notes] });
   if (history.length > 500) history.shift();
   values[i] = value;
   notes[i] = cellNotes;
@@ -243,12 +221,18 @@ function erase(): void {
 }
 
 function undo(): void {
+  if (done) return;
   const last = history.pop();
-  if (!last || done) return;
-  values[last.cell] = last.value;
-  notes[last.cell] = last.notes;
-  selected = last.cell;
+  if (!last) return;
+  ({ selected, values, notes } = last);
   afterChange();
+}
+
+function toggleNotes(): void {
+  if (done) return;
+  notesMode = !notesMode;
+  announce(notesMode ? "Notes on. Numbers go in as pencil marks." : "Notes off.");
+  render();
 }
 
 function hint(): void {
@@ -317,26 +301,18 @@ function newPuzzle(l: Level = level): void {
   history = [];
   selected = puzzle.indexOf(0);
   persistGame();
-  renderLevels();
+  updateLevels(level);
   render();
   startTimer();
   announce(`New ${LEVELS[l].label.toLowerCase()} puzzle. Fill every row, column and box with 1 to 9.`);
 }
 
 function resume(): boolean {
-  const g = load("sudoku-game", EMPTY_GAME);
-  if (!validBoard(g.puzzle) || !validBoard(g.solution) || !validBoard(g.values) || !isLevel(g.level)) return false;
-  if (g.done) return false;
-  if (!Array.isArray(g.notes) || g.notes.length !== 81) g.notes = Array(81).fill(0);
-  puzzle = g.puzzle;
-  solution = g.solution;
-  values = g.values.map((v, i) => puzzle[i] || v);
-  notes = g.notes.map((n) => (Number.isInteger(n) ? n : 0));
-  level = g.level;
-  elapsed = Math.max(0, Math.floor(g.elapsed));
-  hints = Math.max(0, Math.floor(g.hints));
+  const saved = restoreSudoku(loadRaw("sudoku-game"));
+  if (!saved) return false;
+  ({ puzzle, solution, values, notes, level, elapsed, hints } = saved);
   selected = Math.max(0, values.indexOf(0));
-  renderLevels();
+  updateLevels(level);
   render();
   startTimer();
   announce(`Welcome back. Your ${LEVELS[level].label.toLowerCase()} puzzle is where you left it.`);
@@ -350,7 +326,7 @@ document.addEventListener("keydown", (e) => {
     undo();
     return;
   }
-  if (isTyping(e)) return;
+  if (ignoreKey(e, boardEl.contains(e.target as Node))) return;
   const move: Record<string, number> = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 };
   const d = move[e.key];
   if (d !== undefined) {
@@ -363,6 +339,8 @@ document.addEventListener("keydown", (e) => {
     select(next);
     return;
   }
+  // Arrows repeat while held. Everything else counts once, so a held H isn't ten hints.
+  if (e.repeat) return;
   if (/^[1-9]$/.test(e.key)) {
     e.preventDefault();
     input(Number(e.key));
@@ -373,8 +351,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     erase();
   } else if (key === "n") {
-    notesMode = !notesMode;
-    render();
+    toggleNotes();
   } else if (key === "u") {
     undo();
   } else if (key === "h") {
@@ -382,10 +359,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-notesBtn.addEventListener("click", () => {
-  notesMode = !notesMode;
-  render();
-});
+notesBtn.addEventListener("click", toggleNotes);
 $("erase").addEventListener("click", erase);
 $("undo").addEventListener("click", undo);
 $("hint").addEventListener("click", hint);

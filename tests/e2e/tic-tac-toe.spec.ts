@@ -33,7 +33,7 @@ test("unbeatable: you can't win, whatever you try", async ({ page }) => {
       // Wait for the computer to finish its move, then take the first open cell.
       await expect(page.locator("#turn")).not.toHaveText("Computer is thinking…");
       if ((await board.getAttribute("data-over")) === "true") break;
-      await page.locator(".ttt-cell:not([disabled])").first().click();
+      await page.locator(".ttt-cell:not([aria-disabled='true'])").first().click();
     }
     await expect(board).toHaveAttribute("data-over", "true");
     await expect(page.locator("#status")).toHaveAttribute("data-tone", /lose|push/);
@@ -47,7 +47,7 @@ test("a game in progress survives a reload, and giving up asks first", async ({ 
   await page.goto("/tic-tac-toe/");
   await pickLevel(page, "Easy");
   await expect(page.locator("#turn")).toHaveText("Your turn (X)");
-  const open = page.locator(".ttt-cell:not([disabled])");
+  const open = page.locator(".ttt-cell:not([aria-disabled='true'])");
   await open.first().click();
   await expect(page.locator("#turn")).toHaveText("Your turn (X)");
   const marks = await page.locator(".ttt-cell").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.mark));

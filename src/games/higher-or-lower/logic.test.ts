@@ -75,3 +75,26 @@ describe("HigherOrLower", () => {
     expect(game.deck.length).toBe(50);
   });
 });
+
+describe("long runs", () => {
+  it("keeps only the last cards, so a save stays small", () => {
+    const g = new HigherOrLower(seededRng(3));
+    for (let i = 0; i < 200; i++) {
+      g.call(g.odds.higher >= g.odds.lower ? "higher" : "lower");
+      g.over = false;
+      expect(g.history.length).toBeLessThanOrEqual(8);
+      expect(g.history.at(-1)).toEqual(g.current);
+    }
+    expect(g.save().history).toEqual(g.history);
+  });
+
+  it("rejects damaged saves and keeps the current run", () => {
+    const g = new HigherOrLower(seededRng(4));
+    const good = g.save();
+    const card = { ...g.current };
+    for (const change of [{ deck: [null] }, { current: null }, { streak: 1.5 }, { streak: -1 }, { over: "no" }]) {
+      expect(g.restore({ ...good, ...change }), JSON.stringify(change)).toBe(false);
+    }
+    expect(g.current).toEqual(card);
+  });
+});

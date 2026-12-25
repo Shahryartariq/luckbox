@@ -29,11 +29,6 @@ export function shuffledDeck(decks = 1, rng: Rng = cryptoRng): Card[] {
   return shuffle(createDeck(decks), rng);
 }
 
-/** Position of the rank, Ace low: A = 1 ... K = 13. */
-export function rankOrder(rank: Rank): number {
-  return RANKS.indexOf(rank) + 1;
-}
-
 export function cardLabel(card: Card): string {
   return `${RANK_NAME[card.rank]} of ${card.suit}`;
 }

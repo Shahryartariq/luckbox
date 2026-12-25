@@ -40,14 +40,14 @@ Eight quick browser games, from pure luck to pure logic: **Blackjack**, **Mines*
 
 ## Features
 
-- **Keyboard play** in every game (keys are shown on the buttons), plus arrow keys to move around the Mines and Sudoku boards, and swipe to play 2048 on a phone
+- **Keyboard play** in every game (keys are shown on the buttons), plus arrow keys to move around the Mines, Sudoku and Tic Tac Toe boards, and swipe to play 2048 on a phone. Letter and number shortcuts can be turned off on any game page
 - **Saved stats** per game in `localStorage`, shown on the home page tickets. Missing or broken storage never stops a game
-- **Pick up where you left off:** every game saves the round in progress, so a reload never cancels a losing hand or wipes a good run. Saved data is validated before it is used, and starting over mid-game asks first
+- **Pick up where you left off:** every game saves the round in progress, so a reload never cancels a losing hand or wipes a good run. Saved data is validated before it is used, and starting over mid-game asks first. With a game open in two tabs, the older tab picks up the newer one's progress instead of overwriting it
 - **Dark mode** with an Auto / Light / Dark switch on every page. Auto follows the device setting live, a manual choice is remembered and syncs across open tabs, and a tiny script applies it before the first paint so pages never flash the wrong colours. Both themes pass the same WCAG 2.2 AA contrast checks
 - **Sound effects** made with the Web Audio API, so there are no audio files to download. One toggle, remembered
-- **Accessible:** screen-reader announcements for every result, visible focus, reduced-motion support, and automated axe checks against WCAG 2.2 AA on every page
+- **Accessible:** screen-reader announcements for every result, visible focus that stays where you are playing, layouts that fit a 320 px wide screen, reduced-motion support, and automated axe checks against WCAG 2.2 AA on every page, before and during a game
 - **Fair randomness** from `crypto.getRandomValues`, with Fisher-Yates shuffles
-- **Fast:** no framework, under 4 KB of gzipped JavaScript per game, preloaded Latin-only fonts with size-matched fallbacks (no layout shift), and Lighthouse 100 in every category on every page, checked in CI
+- **Fast:** no framework, under 4 KB of gzipped JavaScript per game plus about 5 KB shared by all of them, and preloaded Latin-only fonts with size-matched fallbacks (no layout shift). CI fails if any page drops below 100 for accessibility or SEO, 95 for best practices or 90 for performance in Lighthouse
 
 ## Tech stack
 
@@ -83,13 +83,13 @@ tests/e2e/                  # Playwright tests that play every game
 Some of what the tests check:
 
 - Blackjack: soft aces, dealer rules, payouts, and that chips stay correct over 300 simulated hands
-- Mines: the multiplier is fair (chance of surviving × payout = 1 at every step)
+- Mines: the multiplier is fair (chance of surviving × payout = 1 at every step), and the payout is exact to the point
 - Number Guess: binary search always wins inside the try limit
 - Higher or Lower: the odds match a hand count of the deck
 - Sudoku: every generated puzzle has exactly one solution and the right number of clues
 - 2048: merges happen once per tile per move in every direction, and the score always equals the sum of merges
 - Tic Tac Toe: the unbeatable level is checked against every possible game you could play, whoever starts, and never loses
-- In the browser: a full match or hand of every game, accessibility, no sideways scrolling on phones, and no console errors
+- In the browser: a full match or hand of every game, accessibility, no sideways scrolling on phones, no console errors, and play that carries on with blocked, full or damaged storage and no connection
 
 ## Run it locally
 
@@ -111,8 +111,10 @@ Then open http://localhost:5173.
 | `npm test` | Run the unit tests |
 | `npm run test:e2e` | Build, serve and run the browser tests (run `npx playwright install chromium` once first) |
 | `npm run serve` | Serve `dist/` the way Vercel does (headers, redirects, 404) |
-| `npm run lighthouse` | Run the Lighthouse budget on every page (needs Chrome) |
+| `npm run lighthouse` | Run the Lighthouse budget on every page (build first; needs Chrome) |
 | `npm run check` | Lint, typecheck, unit tests and build |
+
+Set `PORT` if 4173 is taken: `test:e2e`, `serve` and `lighthouse` all use it. Set `PW_CHROME` to the path of an installed Chrome to run the browser tests without Playwright's download.
 
 The public address used for canonical URLs, the sitemap and social images comes from `VITE_SITE_URL` (default `https://luckbox-kappa.vercel.app`).
 

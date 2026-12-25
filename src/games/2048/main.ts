@@ -1,5 +1,5 @@
 import "./style.css";
-import { $, isTyping, prefersReducedMotion, pulse } from "../../shared/dom";
+import { $, ignoreKey, prefersReducedMotion, pulse } from "../../shared/dom";
 import { load, remove, save } from "../../shared/storage";
 import { announce, initGamePage, initReset, renderStats } from "../../shared/shell";
 import { play } from "../../shared/sound";
@@ -25,6 +25,8 @@ const boardText = $("board-text");
 const els = new Map<number, HTMLElement>();
 let game = new Game2048();
 let counted = false;
+/** The end-of-game message waits for the last slide, unless a new game starts first. */
+let overlayTimer: number | undefined;
 
 const slideMs = (): number => (prefersReducedMotion() ? 0 : 110);
 
@@ -162,13 +164,14 @@ function go(dir: Direction): void {
     stats.wins++;
     announce(`You made ${WIN_VALUE}! Keep going or start a new game.`, "win");
     play("win");
-    window.setTimeout(() => showOverlay("win"), ms + 150);
+    overlayTimer = window.setTimeout(() => showOverlay("win"), ms + 150);
   }
   if (game.over) {
     recordEnd();
     announce(`No moves left. Final score ${game.score}.`, "lose");
     play("lose");
-    window.setTimeout(() => showOverlay("over"), ms + 250);
+    window.clearTimeout(overlayTimer);
+    overlayTimer = window.setTimeout(() => showOverlay("over"), ms + 250);
   }
   save("2048", stats);
   showStats();
@@ -183,6 +186,7 @@ function newGame(force = false): void {
   if (inProgress && !force && !armed) {
     armed = true;
     newLabel.textContent = "Press again to restart";
+    announce("This game isn't finished. Press again to restart.", "lose");
     armTimer = window.setTimeout(() => {
       armed = false;
       newLabel.textContent = "New game";
@@ -190,6 +194,7 @@ function newGame(force = false): void {
     return;
   }
   window.clearTimeout(armTimer);
+  window.clearTimeout(overlayTimer);
   armed = false;
   newLabel.textContent = "New game";
   if (inProgress) recordEnd();
@@ -207,12 +212,12 @@ const KEYS: Record<string, Direction> = {
   w: "up", s: "down", a: "left", d: "right",
 };
 document.addEventListener("keydown", (e) => {
-  if (isTyping(e)) return;
+  if (ignoreKey(e)) return;
   const dir = KEYS[e.key] ?? KEYS[e.key.toLowerCase()];
   if (dir) {
     e.preventDefault();
     go(dir);
-  } else if (e.key.toLowerCase() === "n") {
+  } else if (e.key.toLowerCase() === "n" && !e.repeat) {
     newGame();
   }
 });
@@ -239,9 +244,12 @@ newBtn.addEventListener("click", () => newGame());
 keepGoing.addEventListener("click", () => {
   showOverlay(null);
   announce("Keep going. How far can you get?");
-  board.focus();
+  board.focus({ preventScroll: true });
 });
-tryAgain.addEventListener("click", () => newGame(true));
+tryAgain.addEventListener("click", () => {
+  newGame(true);
+  board.focus({ preventScroll: true });
+});
 
 initReset(() => {
   remove("2048");

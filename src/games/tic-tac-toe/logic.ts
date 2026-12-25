@@ -12,6 +12,9 @@ export const LEVELS: Record<Level, string> = {
   duo: "Two players",
 };
 
+/** Own keys only, so a damaged save can't pass off "toString" as a level. */
+export const isLevel = (x: unknown): x is Level => typeof x === "string" && Object.hasOwn(LEVELS, x);
+
 export const LINES: readonly (readonly [number, number, number])[] = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8],
   [0, 3, 6], [1, 4, 7], [2, 5, 8],
@@ -36,19 +39,30 @@ export function winner(board: Board): { mark: Mark; line: readonly number[] } | 
 export const isFull = (board: Board): boolean => board.every((c) => c !== null);
 export const openCells = (board: Board): number[] => board.flatMap((c, i) => (c === null ? [i] : []));
 
-/** Minimax score from `me`'s point of view: faster wins and slower losses score higher. */
-function score(board: Board, me: Mark, toMove: Mark, depth: number): number {
-  const w = winner(board);
-  if (w) return w.mark === me ? 10 - depth : depth - 10;
-  if (isFull(board)) return 0;
-  let best = toMove === me ? -Infinity : Infinity;
-  for (const i of openCells(board)) {
-    board[i] = toMove;
-    const s = score(board, me, other(toMove), depth + 1);
-    board[i] = null;
-    best = toMove === me ? Math.max(best, s) : Math.min(best, s);
-  }
+const scores = new Map<string, number>();
+
+/**
+ * How good a board is for the player about to move: 10 minus the moves needed to win,
+ * the same below zero for a loss, 0 for a draw. So faster wins and slower losses score higher.
+ * Many move orders reach the same board, so each board is worked out once and remembered.
+ */
+function score(board: Board, toMove: Mark): number {
+  const key = toMove + board.map((c) => c ?? "-").join("");
+  const known = scores.get(key);
+  if (known !== undefined) return known;
+  // Only the player who just moved can have a line.
+  let best = winner(board) ? -10 : isFull(board) ? 0 : -Infinity;
+  if (best === -Infinity) for (const i of openCells(board)) best = Math.max(best, scoreMove(board, i, toMove));
+  scores.set(key, best);
   return best;
+}
+
+/** The score, for `mark`, of playing in cell i. One move further away counts one point less. */
+function scoreMove(board: Board, i: number, mark: Mark): number {
+  board[i] = mark;
+  const s = -score(board, other(mark));
+  board[i] = null;
+  return s - Math.sign(s);
 }
 
 /** Every move that is as good as possible for `me`. */
@@ -57,9 +71,7 @@ export function bestMoves(board: Board, me: Mark): number[] {
   let best = -Infinity;
   let moves: number[] = [];
   for (const i of openCells(b)) {
-    b[i] = me;
-    const s = score(b, me, other(me), 1);
-    b[i] = null;
+    const s = scoreMove(b, i, me);
     if (s > best) {
       best = s;
       moves = [i];
@@ -165,7 +177,7 @@ export class TicTacToe {
     const d = data as Partial<SavedTicTacToe> | null;
     if (!d || !Array.isArray(d.board) || d.board.length !== 9) return null;
     if (!d.board.every((c) => c === null || c === "X" || c === "O")) return null;
-    if (!(d.level && d.level in LEVELS) || (d.turn !== "X" && d.turn !== "O") || (d.starter !== "X" && d.starter !== "O")) return null;
+    if (!isLevel(d.level) || (d.turn !== "X" && d.turn !== "O") || (d.starter !== "X" && d.starter !== "O")) return null;
     // Counts must match whose turn it is.
     const xs = d.board.filter((c) => c === "X").length;
     const os = d.board.filter((c) => c === "O").length;

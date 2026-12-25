@@ -18,6 +18,8 @@ const lowerBtn = $<HTMLButtonElement>("lower");
 const again = $<HTMLButtonElement>("again");
 
 let game = new HigherOrLower();
+/** This run has beaten your best streak, not just equalled it. */
+let newBest = false;
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
@@ -40,7 +42,7 @@ function renderBoard(deal: boolean): void {
     $(`bar-${key}`).style.width = pct(o[key]);
   }
   // The trail shows the last few cards of the run.
-  const recent = game.history.slice(-8, -1);
+  const recent = game.history.slice(0, -1);
   trail.replaceChildren(...recent.map((c) => renderCard(c)));
   trail.hidden = recent.length === 0;
   higherBtn.disabled = lowerBtn.disabled = game.over;
@@ -49,13 +51,16 @@ function renderBoard(deal: boolean): void {
 
 function persistRun(): void {
   if (game.over) remove("higher-or-lower-run");
-  else save("higher-or-lower-run", game.save());
+  else save("higher-or-lower-run", { ...game.save(), newBest });
 }
 
 function newRun(): void {
+  const hadFocus = document.activeElement === again;
   game = new HigherOrLower();
+  newBest = false;
   persistRun();
   renderBoard(true);
+  if (hadFocus) higherBtn.focus();
   showStats();
   announce(`${cardLabel(game.current)}. Higher or lower?`);
 }
@@ -66,7 +71,10 @@ function call(guess: Call): void {
   const { card, result } = game.call(guess);
   if (result === "right") {
     stats.rightCalls++;
-    stats.bestStreak = Math.max(stats.bestStreak, game.streak);
+    if (game.streak > stats.bestStreak) {
+      stats.bestStreak = game.streak;
+      newBest = true;
+    }
     announce(`${cardLabel(card)}. Right! Streak of ${game.streak}.`, "win");
     play("flip");
   } else if (result === "tie") {
@@ -75,11 +83,7 @@ function call(guess: Call): void {
   } else {
     stats.wrongCalls++;
     stats.runs++;
-    const streak = game.streak;
-    announce(
-      `${cardLabel(card)}. Wrong call. Your run ends at ${streak}${streak > 0 && streak === stats.bestStreak ? ", a new best" : ""}.`,
-      "lose",
-    );
+    announce(`${cardLabel(card)}. Wrong call. Your run ends at ${game.streak}${newBest ? ", a new best" : ""}.`, "lose");
     play("lose");
   }
   save("higher-or-lower", stats);
@@ -109,8 +113,10 @@ initReset(() => {
 
 // Resume a run left in progress so a reload doesn't cost the streak.
 const resumed = new HigherOrLower();
-if (resumed.restore(loadRaw("higher-or-lower-run")) && !resumed.over) {
+const savedRun = loadRaw("higher-or-lower-run");
+if (resumed.restore(savedRun) && !resumed.over) {
   game = resumed;
+  newBest = (savedRun as { newBest?: unknown }).newBest === true;
   renderBoard(false);
   showStats();
   announce(`Welcome back. Your streak of ${game.streak} is still alive. ${cardLabel(game.current)}: higher or lower?`);

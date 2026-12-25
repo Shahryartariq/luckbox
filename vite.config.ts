@@ -90,9 +90,8 @@ function seo(): Plugin {
       },
     },
     generateBundle() {
-      const today = new Date().toISOString().slice(0, 10);
       const urls = ["", ...GAMES.map((g) => `${g.slug}/`)]
-        .map((p) => `  <url><loc>${SITE_URL}/${p}</loc><lastmod>${today}</lastmod></url>`)
+        .map((p) => `  <url><loc>${SITE_URL}/${p}</loc></url>`)
         .join("\n");
       this.emitFile({
         type: "asset",
